@@ -1,0 +1,322 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ali Arabic Flight</title>
+<style>
+*{box-sizing:border-box}
+html,body{
+  margin:0;width:100%;height:100%;
+  overflow:hidden;background:#87ceeb;
+  font-family:Tahoma,Arial,sans-serif;
+  touch-action:none;
+}
+#app{
+  height:100dvh;
+  display:flex;flex-direction:column;
+}
+#top{
+  flex:0 0 auto;text-align:center;
+  padding:8px;background:#ffffffdd;
+  color:#17324d;font-weight:bold;
+}
+#question{font-size:21px;margin:4px}
+#meaning{font-size:16px}
+#game{
+  flex:1;min-height:0;width:100%;
+  display:block;background:linear-gradient(#70c5ed,#d7f4ff);
+}
+#controls{
+  flex:0 0 auto;height:76px;
+  display:flex;justify-content:space-around;
+  align-items:center;background:#17324d;
+  padding:8px;
+}
+.control{
+  width:42%;height:58px;border:0;border-radius:14px;
+  background:#fff;color:#17324d;
+  font-size:25px;font-weight:bold;
+  touch-action:none;
+}
+#overlay{
+  position:absolute;inset:0;background:#0009;
+  display:none;align-items:center;justify-content:center;
+  padding:20px;
+}
+#result{
+  background:white;border-radius:20px;
+  padding:25px;text-align:center;width:90%;
+  max-width:350px;color:#17324d;
+}
+#result button{
+  background:#16834a;color:white;border:0;
+  padding:12px 25px;border-radius:10px;font-size:18px;
+}
+#credit{
+  font-size:11px;color:#dcecff;
+  text-align:center;background:#17324d;padding:3px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="question">آماده‌ای؟</div>
+    <div id="meaning">معنی فارسی در این قسمت نمایش داده می‌شود</div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div id="controls">
+    <button class="control" id="up">▲ بالا</button>
+    <button class="control" id="down">▼ پایین</button>
+  </div>
+  <div id="credit">
+    طراحی و ساخت با علی غنی‌پور | Created by Ali Ghanipour
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="result">
+    <h2>پایان بازی!</h2>
+    <h1 id="score"></h1>
+    <p id="message"></p>
+    <button onclick="restart()">شروع دوباره</button>
+  </div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const questions=[
+ {fa:"بنویس",choices:["اُکتُبْ","اِجلِسْ","اِذهَبْ"],correct:"اُکتُبْ"},
+ {fa:"بنشین",choices:["اِلعَبْ","اِجلِسْ","اِشرَبْ"],correct:"اِجلِسْ"},
+ {fa:"بازی کن",choices:["اِسمَعْ","اِقرَأْ","اِلعَبْ"],correct:"اِلعَبْ"},
+ {fa:"برو",choices:["اِذهَبْ","اُکتُبْ","اِجلِسْ"],correct:"اِذهَبْ"},
+ {fa:"بخوان",choices:["اِشرَبْ","اِقرَأْ","اِسمَعْ"],correct:"اِقرَأْ"},
+ {fa:"بشنو",choices:["اِسمَعْ","اِلعَبْ","اِذهَبْ"],correct:"اِسمَعْ"},
+ {fa:"بنوش",choices:["اِجلِسْ","اُکتُبْ","اِشرَبْ"],correct:"اِشرَبْ"}
+];
+
+let index=0,score=0,planeY=200;
+let clouds=[],running=true,answered=false;
+let W=0,H=0,lastTime=0;
+let moveUp=false,moveDown=false;
+
+function resize(){
+ const r=canvas.getBoundingClientRect();
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ W=r.width;H=r.height;
+ canvas.width=W*dpr;
+ canvas.height=H*dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ planeY=H/2;
+}
+window.addEventListener("resize",resize);
+resize();
+
+function makeClouds(){
+ clouds=[];
+ const q=questions[index];
+ const choices=[...q.choices].sort(()=>Math.random()-.5);
+ for(let i=0;i<3;i++){
+  clouds.push({
+   x:W+70+i*(W/3+35),
+   y:H*(0.25+i*0.25),
+   text:choices[i],
+   good:choices[i]===q.correct,
+   done:false
+  });
+ }
+}
+function showQuestion(){
+ document.getElementById("question").textContent=
+  "سؤال "+(index+1)+" از ۷";
+ document.getElementById("meaning").textContent=
+  "معنی را پیدا کن: "+questions[index].fa;
+ makeClouds();
+ answered=false;
+}
+
+function drawCloud(x,y,text){
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.arc(x-25,y+5,22,0,Math.PI*2);
+ ctx.arc(x,y-8,28,0,Math.PI*2);
+ ctx.arc(x+27,y+5,22,0,Math.PI*2);
+ ctx.fill();
+ ctx.fillStyle="#17324d";
+ ctx.font="bold 17px Tahoma";
+ ctx.textAlign="center";
+ ctx.fillText(text,x,y+12);
+}
+
+function drawPlane(x,y){
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.fillStyle="#d71920";
+ ctx.strokeStyle="#7e1015";
+ ctx.lineWidth=2;
+
+ // بدنه هواپیما
+ ctx.beginPath();
+ ctx.moveTo(-48,0);
+ ctx.lineTo(-25,-8);
+ ctx.lineTo(30,-7);
+ ctx.lineTo(49,0);
+ ctx.lineTo(30,7);
+ ctx.lineTo(-25,8);
+ ctx.closePath();
+ ctx.fill();ctx.stroke();
+
+ // بال اصلی
+ ctx.beginPath();
+ ctx.moveTo(-5,-5);
+ ctx.lineTo(8,-30);
+ ctx.lineTo(22,-30);
+ ctx.lineTo(18,-5);
+ ctx.lineTo(18,5);
+ ctx.lineTo(22,30);
+ ctx.lineTo(8,30);
+ ctx.lineTo(-5,5);
+ ctx.closePath();
+ ctx.fill();ctx.stroke();
+
+ // دم هواپیما
+ ctx.beginPath();
+ ctx.moveTo(-34,-5);
+ ctx.lineTo(-43,-18);
+ ctx.lineTo(-30,-18);
+ ctx.lineTo(-20,-5);
+ ctx.lineTo(-20,5);
+ ctx.lineTo(-30,18);
+ ctx.lineTo(-43,18);
+ ctx.lineTo(-34,5);
+ ctx.closePath();
+ ctx.fill();ctx.stroke();
+
+ // کابین
+ ctx.fillStyle="#a9eaff";
+ ctx.beginPath();
+ ctx.ellipse(17,0,9,5,0,0,Math.PI*2);
+ ctx.fill();ctx.stroke();
+
+ // ملخ
+ ctx.strokeStyle="#333";
+ ctx.lineWidth=3;
+ ctx.beginPath();
+ ctx.moveTo(49,-14);ctx.lineTo(49,14);
+ ctx.stroke();
+ ctx.restore();
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+
+ // ابرهای پس‌زمینه
+ ctx.fillStyle="#ffffff55";
+ for(let i=0;i<4;i++){
+  ctx.beginPath();
+  ctx.arc((i*170+40)%W,40+i*65,23,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ clouds.forEach(c=>drawCloud(c.x,c.y,c.text));
+ drawPlane(75,planeY);
+
+ ctx.fillStyle="#17324d";
+ ctx.font="bold 14px Tahoma";
+ ctx.textAlign="left";
+ ctx.fillText("امتیاز: "+score,12,22);
+}
+
+function nextQuestion(){
+ index++;
+ if(index>=questions.length){
+  finish();
+ }else{
+  showQuestion();
+ }
+}
+
+function finish(){
+ running=false;
+ document.getElementById("score").textContent=
+  score+" از ۷";
+ document.getElementById("message").textContent=
+  score>=5?"آفرین! عملکرد خوبی داشتی 🌟":"تلاش خوبی بود! دوباره امتحان کن";
+ document.getElementById("overlay").style.display="flex";
+}
+
+function restart(){
+ index=0;score=0;running=true;
+ planeY=H/2;
+ document.getElementById("overlay").style.display="none";
+ showQuestion();
+}
+
+function hit(c){
+ if(answered||c.done)return;
+ answered=true;
+ c.done=true;
+ if(c.good){
+  score++;
+  c.text="✓";
+  c.color="#16834a";
+ }else{
+  c.text="✕";
+  c.color="#d71920";
+ }
+ setTimeout(nextQuestion,850);
+}
+
+function loop(time){
+ const dt=Math.min((time-lastTime)/16.67||1,2);
+ lastTime=time;
+
+ if(running){
+  if(moveUp)planeY-=3.2*dt;
+  if(moveDown)planeY+=3.2*dt;
+  planeY=Math.max(35,Math.min(H-35,planeY));
+
+  clouds.forEach(c=>{
+   c.x-=1.8*dt;
+   if(!answered &&
+      Math.abs(c.x-75)<48 &&
+      Math.abs(c.y-planeY)<48){
+     hit(c);
+   }
+  });
+
+  if(clouds.every(c=>c.x<-70)){
+   if(!answered){
+    answered=true;
+    setTimeout(nextQuestion,500);
+   }
+  }
+  draw();
+ }
+ requestAnimationFrame(loop);
+}
+
+function control(button,setter){
+ button.addEventListener("pointerdown",e=>{
+  e.preventDefault();setter(true);
+ });
+ button.addEventListener("pointerup",e=>{
+  e.preventDefault();setter(false);
+ });
+ button.addEventListener("pointerleave",()=>setter(false));
+ button.addEventListener("pointercancel",()=>setter(false));
+}
+control(document.getElementById("up"),v=>moveUp=v);
+control(document.getElementById("down"),v=>moveDown=v);
+
+showQuestion();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
